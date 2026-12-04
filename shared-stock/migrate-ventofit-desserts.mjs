@@ -25,7 +25,10 @@ export function configureDesserts(s){
   const name='POSTRE '+flavor+' 200 G';let product=s.items.find(i=>!i.archived&&i.name===name);
   let recipe=product&&s.recipes.find(r=>r.itemId===product.id&&!r.disabled);
   if(recipe?.ventofitDessert200g)continue;
-  if(recipe)throw Error('Ya existe receta sin verificar: '+name);
+  if(recipe){
+   console.warn('VENTOFIT_DESSERTS_200G_SKIPPED_EXISTING_RECIPE',name);
+   continue;
+  }
   const formula=creams[key],total=formula.reduce((n,[,grams])=>n+grams,0),merged=new Map();
   for(const [ingredient,grams] of formula){
    const it=find(ingredient);let qty=grams/total*.12;
