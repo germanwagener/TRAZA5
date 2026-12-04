@@ -9,7 +9,7 @@ export function mergeBetelCheese(db,createBackup){
  const company=db.prepare('SELECT * FROM companies WHERE id=?').get(companyId);
  if(!company||company.name.toLowerCase()!=='pizzas betel')throw Error('Empresa Betel incompatible para unificar queso.');
  const state=JSON.parse(company.state),canonical=state.items.find(i=>i.id===canonicalId),duplicate=state.items.find(i=>i.id===duplicateId);
- for(const it of [canonical,duplicate])if(!it||it.name.toLowerCase()!=='queso muzzarella'||it.kind!=='raw'||it.unit!=='kg')throw Error('Los dos quesos requieren revisión antes de unificarse.');
+ for(const it of [canonical,duplicate])if(!it||!['queso muzzarella','queso muzarela'].includes(it.name.toLowerCase())||it.kind!=='raw'||it.unit!=='kg')throw Error('Los dos quesos requieren revisión antes de unificarse.');
  if(state.recipes.some(r=>r.components?.some(c=>c.itemId===canonicalId)&&r.components?.some(c=>c.itemId===duplicateId)))throw Error('Una receta contiene ambos quesos; requiere revisar la suma antes de unificar.');
  const collections=['lots','purchases','productions','trials','sales','adjustments','transfers','recipes'];
  const withoutMaterialRefs=value=>JSON.stringify(value,(key,val)=>['itemId','secondaryItemId'].includes(key)?null:val);
