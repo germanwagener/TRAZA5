@@ -3,7 +3,7 @@ import {avgCost} from './domain.mjs';
 import {createBackupStore} from './backups.mjs';
 const companyId='7ef25e57-b73f-462e-a757-8e4640867969';
 const canonicalId='traza5-item-18',duplicateId='9eae1ebe-80b5-4638-8558-3378ba11769b';
-const operation='betel_cheese_merged';
+const operation='betel_cheese_purchase_brand';
 export function mergeBetelCheese(db,createBackup){
  if(db.prepare('SELECT id FROM audit WHERE company_id=? AND operation=?').get(companyId,operation))return {changed:false,companyId};
  const company=db.prepare('SELECT * FROM companies WHERE id=?').get(companyId);
