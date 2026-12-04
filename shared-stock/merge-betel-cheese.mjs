@@ -17,6 +17,7 @@ export function mergeBetelCheese(db,createBackup){
  const backup=createBackup();if(!backup?.name)throw Error('Falta respaldo confirmado para unificar queso.');
  const balance=id=>state.lots.filter(l=>l.itemId===id&&l.remaining>0).reduce((sum,l)=>sum+Number(l.remaining),0);
  const oldQty=balance(canonicalId),newQty=balance(duplicateId),combinedCost=oldQty+newQty?(oldQty*avgCost(state,canonicalId)+newQty*avgCost(state,duplicateId))/(oldQty+newQty):0;
+ const purchaseBrands=new Map(state.purchases.filter(p=>!p.brand&&[canonicalId,duplicateId].includes(p.itemId)).map(p=>[p.id,p.itemId===canonicalId?canonical.brand:duplicate.brand]));
  const references=[];
  function remap(node,path=[]){if(!node||typeof node!=='object')return;for(const [key,value] of Object.entries(node)){if(['itemId','secondaryItemId'].includes(key)&&value===duplicateId){references.push({path:[...path,key],before:value,after:canonicalId});node[key]=canonicalId}else if(typeof value==='object')remap(value,[...path,key]);}}
  remap(state);
@@ -24,6 +25,12 @@ export function mergeBetelCheese(db,createBackup){
  canonical.supplierIds=[...new Set([...(canonical.supplierIds||[canonical.supplierId]),...(duplicate.supplierIds||[duplicate.supplierId])].filter(Boolean))];
  state.averages??={};state.averages[canonicalId]=combinedCost;
  for(const key of collections)if(withoutMaterialRefs(state[key])!==retained[key])throw Error('La unificación alteró registros de '+key+'.');
+ canonical.name='Queso Muzarela';
+ canonical.brand='';
+ for(const purchase of state.purchases){
+  const brand=purchaseBrands.get(purchase.id);
+  if(brand)purchase.brand=brand;
+ }
  // Keep every record, lot code, quantity, price, status and origin. Only material references are joined.
  db.exec('BEGIN IMMEDIATE');
  try{
