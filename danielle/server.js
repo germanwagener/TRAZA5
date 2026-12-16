@@ -30,6 +30,8 @@ app.use('/integrations/traza', createProxyMiddleware({
   cookiePathRewrite: { '*': '/integrations/traza' },
   selfHandleResponse: true,
   on: { proxyRes: responseInterceptor(async (buffer, proxyRes) => {
+    const location = proxyRes.headers.location;
+    if (location?.startsWith('/')) proxyRes.headers.location = `/integrations/traza${location}`;
     const type = String(proxyRes.headers['content-type'] || '');
     return type.includes('text/html') ? rewriteTrazaHtml(buffer.toString('utf8')) : buffer;
   }) }
