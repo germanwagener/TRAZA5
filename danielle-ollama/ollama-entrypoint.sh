@@ -12,9 +12,12 @@ done
 if ollama list | grep -q 'qwen2.5:1.5b'; then
   ollama rm qwen2.5:1.5b || true
 fi
+if ollama list | grep -q 'smollm2:135m-instruct-q3_K_S'; then
+  ollama rm qwen2.5:0.5b-instruct || true
+fi
 
-if ! ollama list | grep -q 'qwen2.5:0.5b-instruct'; then
-  ollama pull qwen2.5:0.5b-instruct
+if ! ollama list | grep -q 'smollm2:135m-instruct-q3_K_S'; then
+  ollama pull smollm2:135m-instruct-q3_K_S
 fi
 
 # Precarga el modelo para que el primer mensaje no tenga que esperar el arranque en frío.
