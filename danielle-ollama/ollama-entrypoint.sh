@@ -18,6 +18,6 @@ if ! ollama list | grep -q 'qwen2.5:0.5b-instruct'; then
 fi
 
 # Precarga el modelo para que el primer mensaje no tenga que esperar el arranque en frío.
-ollama run qwen2.5:0.5b-instruct "Respond OK" >/dev/null 2>&1 || true
+curl -fsS --max-time 120 http://127.0.0.1:11434/api/generate -H 'Content-Type: application/json' -d '{"model":"qwen2.5:0.5b-instruct","prompt":"OK","stream":false,"options":{"num_predict":1}}' >/dev/null || true
 
 wait "$server_pid"
