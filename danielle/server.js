@@ -23,7 +23,8 @@ const writeMemory = async memory => fs.writeFile(memoryFile, JSON.stringify(memo
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'danielle', aiConnected: Boolean(process.env.OPENAI_API_KEY) }));
 app.get('/api/memory', async (_req, res) => res.json({ items: await readMemory() }));
 app.post('/api/memory', async (req, res) => { const { text, scope = 'personal' } = req.body || {}; if (!text?.trim()) return res.status(400).json({ error: 'text_required' }); const memory = await readMemory(); const item = { id: crypto.randomUUID(), text: text.trim(), scope, createdAt: new Date().toISOString() }; memory.push(item); await writeMemory(memory); res.status(201).json(item); });
-app.post('/api/files', upload.array('files', 10), (req, res) => res.status(201).json({ files: (req.files || []).map(file => ({ id: file.filename, name: file.originalname, size: file.size, status: 'received', next: 'traza-review' })) }));
+app.post('/api/files', upload.array('files', 10), (req, res) => res.status(201).json({ files: (req.files || []).map(file => ({ id: file.filename, name: file.originalname, size: file.size, status: 'received', classification: classifyFile(file.originalname), next: 'traza-review' })) }));
+app.get('/api/workspace/status', (_req, res) => res.json({ services: { danielle: true, traza: false, whatsapp: false, chatgpt: false }, note: 'Las conexiones externas requieren autorización del usuario.' }));
 app.post('/api/chat', async (req, res) => {
   const { message, conversation = [] } = req.body || {};
   if (!message?.trim()) return res.status(400).json({ error: 'message_required' });
@@ -38,4 +39,6 @@ app.post('/api/chat', async (req, res) => {
 app.use((_req, res) => res.sendFile(path.join(root, 'index.html')));
 const port = Number(process.env.PORT || 8787);
 app.listen(port, '0.0.0.0', () => console.log(`Danielle running at http://0.0.0.0:${port}`));
+
+function classifyFile(name) { const n = name.toLowerCase(); if (/venta|pedido|cliente|factura/.test(n)) return 'ventas'; if (/produ|fabric|elabora|cocina/.test(n)) return 'produccion'; if (/stock|invent|insumo/.test(n)) return 'stock'; return 'revisar'; }
 
