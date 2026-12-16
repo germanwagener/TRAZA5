@@ -1,0 +1,11 @@
+{
+  "name": "Danielle",
+  "short_name": "Danielle",
+  "description": "Asistente personal y operativa",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070a13",
+  "theme_color": "#070a13",
+  "icons": []
+}
+
