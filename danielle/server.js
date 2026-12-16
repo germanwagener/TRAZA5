@@ -43,7 +43,7 @@ app.use(express.static(root));
 
 const memoryFile = path.join(dataDir, 'memory.json');
 const readMemory = async () => { try { return JSON.parse(await fs.readFile(memoryFile, 'utf8')); } catch { return []; } };
-const writeMemory = async memory => fs.writeFile(memoryFile, JSON.stringify(memory.slice(-1000), null, 2));
+const writeMemory = async memory => fs.writeFile(memoryFile, JSON.stringify(memory, null, 2));
 
 app.get('/api/health', (_req, res) => { const aiConnected = Boolean(process.env.OPENAI_API_KEY); res.json({ ok: true, service: 'danielle', aiConnected, localMode: !aiConnected }); });
 app.get('/api/memory', async (_req, res) => res.json({ items: await readMemory() }));
@@ -62,7 +62,7 @@ app.get('/api/sync/:profile', async (req, res) => {
 app.put('/api/sync/:profile', async (req, res) => {
   if (!validProfile(req.params.profile)) return res.status(400).json({ error: 'invalid_profile' });
   const messages = Array.isArray(req.body?.messages) ? req.body.messages.filter(item => item && typeof item.text === 'string' && (item.who === 'user' || item.who === 'ai')).slice(-200) : [];
-  const memory = Array.isArray(req.body?.memory) ? req.body.memory.filter(item => item && typeof item.text === 'string').slice(-1000) : [];
+  const memory = Array.isArray(req.body?.memory) ? req.body.memory.filter(item => item && typeof item.text === 'string') : [];
   await fs.writeFile(conversationFile(req.params.profile), JSON.stringify({ messages, memory }));
   res.json({ ok: true, count: messages.length, memoryCount: memory.length });
 });
