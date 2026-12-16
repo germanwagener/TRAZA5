@@ -132,7 +132,7 @@ app.post('/api/chat', async (req, res) => {
   const { message, conversation = [] } = req.body || {};
   if (!message?.trim()) return res.status(400).json({ error: 'message_required' });
   const quickText = message.trim().toLowerCase();
-  if (/^(hola|buenas|buen d[ií]a|qu[eé] tal|ayuda)\\b/.test(quickText) || /-?\\d+(?:[.,]\\d+)?\\s*[+\\-*\\/]\\s*-?\\d+(?:[.,]\\d+)?/.test(quickText)) {
+  if (/^(hola|buenas|buen d[ií]a|qu[eé] tal|ayuda)\b/.test(quickText) || /-?\d+(?:[.,]\d+)?\s*[+\-*\/]\s*-?\d+(?:[.,]\d+)?/.test(quickText)) {
     return res.json({ reply: localAssistant(message, conversation), mode: 'local-fast' });
   }
   if (process.env.OLLAMA_BASE_URL) {
