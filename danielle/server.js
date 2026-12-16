@@ -1,0 +1,41 @@
+import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+import multer from 'multer';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const dataDir = path.resolve(process.env.DATA_DIR || './data');
+const uploadDir = path.join(dataDir, 'uploads');
+await fs.mkdir(uploadDir, { recursive: true });
+const app = express();
+const upload = multer({ dest: uploadDir, limits: { fileSize: 50 * 1024 * 1024 } });
+app.use(cors());
+app.use(express.json({ limit: '2mb' }));
+app.use(express.static(root));
+
+const memoryFile = path.join(dataDir, 'memory.json');
+const readMemory = async () => { try { return JSON.parse(await fs.readFile(memoryFile, 'utf8')); } catch { return []; } };
+const writeMemory = async memory => fs.writeFile(memoryFile, JSON.stringify(memory.slice(-1000), null, 2));
+
+app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'danielle', aiConnected: Boolean(process.env.OPENAI_API_KEY) }));
+app.get('/api/memory', async (_req, res) => res.json({ items: await readMemory() }));
+app.post('/api/memory', async (req, res) => { const { text, scope = 'personal' } = req.body || {}; if (!text?.trim()) return res.status(400).json({ error: 'text_required' }); const memory = await readMemory(); const item = { id: crypto.randomUUID(), text: text.trim(), scope, createdAt: new Date().toISOString() }; memory.push(item); await writeMemory(memory); res.status(201).json(item); });
+app.post('/api/files', upload.array('files', 10), (req, res) => res.status(201).json({ files: (req.files || []).map(file => ({ id: file.filename, name: file.originalname, size: file.size, status: 'received', next: 'traza-review' })) }));
+app.post('/api/chat', async (req, res) => {
+  const { message, conversation = [] } = req.body || {};
+  if (!message?.trim()) return res.status(400).json({ error: 'message_required' });
+  if (!process.env.OPENAI_API_KEY) return res.json({ reply: 'El motor de IA todavía no está conectado. La aplicación ya está preparada; falta configurar OPENAI_API_KEY en el servidor.', mode: 'setup_required' });
+  try {
+    const response = await fetch('https://api.openai.com/v1/responses', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` }, body: JSON.stringify({ model: process.env.OPENAI_MODEL || 'gpt-4.1-mini', instructions: 'Sos Danielle, una asistente argentina, clara, cálida y operacional. No inventes acciones realizadas. Pedí confirmación antes de enviar mensajes o modificar datos.', input: [...conversation.slice(-20), { role: 'user', content: message }] }) });
+    const data = await response.json(); if (!response.ok) return res.status(response.status).json({ error: data.error?.message || 'openai_error' });
+    res.json({ reply: data.output_text || 'No recibí una respuesta de texto.', responseId: data.id, mode: 'openai' });
+  } catch (error) { res.status(502).json({ error: error.message }); }
+});
+
+app.use((_req, res) => res.sendFile(path.join(root, 'index.html')));
+const port = Number(process.env.PORT || 8787);
+app.listen(port, () => console.log(`Danielle running at http://localhost:${port}`));
+
