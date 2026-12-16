@@ -17,4 +17,7 @@ if ! ollama list | grep -q 'qwen2.5:0.5b-instruct'; then
   ollama pull qwen2.5:0.5b-instruct
 fi
 
+# Precarga el modelo para que el primer mensaje no tenga que esperar el arranque en frío.
+ollama run qwen2.5:0.5b-instruct "Respond OK" >/dev/null 2>&1 || true
+
 wait "$server_pid"
