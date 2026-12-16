@@ -45,7 +45,7 @@ const memoryFile = path.join(dataDir, 'memory.json');
 const readMemory = async () => { try { return JSON.parse(await fs.readFile(memoryFile, 'utf8')); } catch { return []; } };
 const writeMemory = async memory => fs.writeFile(memoryFile, JSON.stringify(memory.slice(-1000), null, 2));
 
-app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'danielle', aiConnected: Boolean(process.env.OPENAI_API_KEY) }));
+app.get('/api/health', (_req, res) => { const aiConnected = Boolean(process.env.OPENAI_API_KEY); res.json({ ok: true, service: 'danielle', aiConnected, localMode: !aiConnected }); });
 app.get('/api/memory', async (_req, res) => res.json({ items: await readMemory() }));
 app.post('/api/memory', async (req, res) => { const { text, scope = 'personal' } = req.body || {}; if (!text?.trim()) return res.status(400).json({ error: 'text_required' }); const memory = await readMemory(); const item = { id: crypto.randomUUID(), text: text.trim(), scope, createdAt: new Date().toISOString() }; memory.push(item); await writeMemory(memory); res.status(201).json(item); });
 app.delete('/api/memory/:id', async (req, res) => { const memory = await readMemory(); const next = memory.filter(item => item.id !== req.params.id); await writeMemory(next); res.json({ deleted: memory.length - next.length }); });
