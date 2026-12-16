@@ -135,7 +135,7 @@ app.post('/api/chat', async (req, res) => {
     try {
       const headers = { 'Content-Type': 'application/json' };
       if (process.env.OLLAMA_API_KEY) headers.Authorization = `Bearer ${process.env.OLLAMA_API_KEY}`;
-      const response = await fetch(`${process.env.OLLAMA_BASE_URL.replace(/\/$/, '')}/api/chat`, { method: 'POST', headers, signal: AbortSignal.timeout(90000), body: JSON.stringify({ model: process.env.OLLAMA_MODEL || 'qwen2.5:0.5b-instruct', stream: false, options: { num_predict: 64, num_ctx: 1024, temperature: 0.4 }, messages: [{ role: 'system', content: 'Sos Danielle. Respondé en español rioplatense, breve y útil. No inventes acciones.' }, ...conversation.slice(-8), { role: 'user', content: message }] }) });
+      const response = await fetch(`${process.env.OLLAMA_BASE_URL.replace(/\/$/, '')}/api/chat`, { method: 'POST', headers, signal: AbortSignal.timeout(90000), body: JSON.stringify({ model: process.env.OLLAMA_MODEL || 'qwen2.5:0.5b-instruct', stream: false, keep_alive: '30m', options: { num_predict: 64, num_ctx: 1024, temperature: 0.4 }, messages: [{ role: 'system', content: 'Sos Danielle. Respondé en español rioplatense, breve y útil. No inventes acciones.' }, ...conversation.slice(-8), { role: 'user', content: message }] }) });
       const data = await response.json(); if (!response.ok) return res.status(response.status).json({ error: data.error || 'ollama_error' });
       return res.json({ reply: data.message?.content || 'No recibí una respuesta de Ollama.', mode: 'ollama', model: process.env.OLLAMA_MODEL || 'qwen2.5:0.5b-instruct' });
     } catch (error) { return res.status(502).json({ error: error.message, mode: 'ollama' }); }
