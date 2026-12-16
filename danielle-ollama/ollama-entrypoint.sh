@@ -20,7 +20,7 @@ if ! ollama list | grep -q 'smollm2:135m-instruct-q3_K_S'; then
   ollama pull smollm2:135m-instruct-q3_K_S
 fi
 
-# Precarga el modelo para que el primer mensaje no tenga que esperar el arranque en frío.
-curl -fsS --max-time 120 http://127.0.0.1:11434/api/generate -H 'Content-Type: application/json' -d '{"model":"smollm2:135m-instruct-q3_K_S","prompt":"OK","stream":false,"options":{"num_predict":1}}' >/dev/null || true
+# Precarga el modelo con pocos hilos para evitar que el arranque en frío se cancele.
+curl -fsS --max-time 300 http://127.0.0.1:11434/api/generate -H 'Content-Type: application/json' -d '{"model":"smollm2:135m-instruct-q3_K_S","prompt":"OK","stream":false,"keep_alive":"30m","options":{"num_predict":1,"num_ctx":512,"num_thread":8}}' >/dev/null || true
 
 wait "$server_pid"
