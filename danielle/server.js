@@ -50,7 +50,7 @@ const readMemory = async (scope = '') => { try { return JSON.parse(await fs.read
 const writeMemory = async (memory, scope = '') => fs.writeFile(memoryFileFor(scope), JSON.stringify(memory, null, 2));
 const requestMemoryScope = req => String(req.query.profile || '').trim();
 
-app.get('/api/health', (_req, res) => { const aiConnected = Boolean(process.env.OPENAI_API_KEY); res.json({ ok: true, service: 'danielle', aiConnected, localMode: !aiConnected }); });
+app.get('/api/health', (_req, res) => { const aiMode = process.env.OLLAMA_BASE_URL ? 'ollama' : process.env.OPENAI_API_KEY ? 'openai' : 'local'; res.json({ ok: true, service: 'danielle', aiConnected: aiMode !== 'local', aiMode, localMode: aiMode === 'local' }); });
 app.get('/api/memory', async (req, res) => res.json({ items: await readMemory(requestMemoryScope(req)) }));
 app.post('/api/memory', async (req, res) => { const { text, scope = 'personal' } = req.body || {}; if (!text?.trim()) return res.status(400).json({ error: 'text_required' }); const profile = requestMemoryScope(req); const memory = await readMemory(profile); const item = { id: crypto.randomUUID(), text: text.trim(), scope, createdAt: new Date().toISOString() }; memory.push(item); await writeMemory(memory, profile); res.status(201).json(item); });
 app.delete('/api/memory/:id', async (req, res) => { const profile = requestMemoryScope(req); const memory = await readMemory(profile); const next = memory.filter(item => item.id !== req.params.id); await writeMemory(next, profile); res.json({ deleted: memory.length - next.length }); });
@@ -131,6 +131,15 @@ app.get('/api/workspace/status', (_req, res) => res.json({ services: { danielle:
 app.post('/api/chat', async (req, res) => {
   const { message, conversation = [] } = req.body || {};
   if (!message?.trim()) return res.status(400).json({ error: 'message_required' });
+  if (process.env.OLLAMA_BASE_URL) {
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (process.env.OLLAMA_API_KEY) headers.Authorization = `Bearer ${process.env.OLLAMA_API_KEY}`;
+      const response = await fetch(`${process.env.OLLAMA_BASE_URL.replace(/\/$/, '')}/api/chat`, { method: 'POST', headers, body: JSON.stringify({ model: process.env.OLLAMA_MODEL || 'qwen2.5:3b', stream: false, messages: [{ role: 'system', content: 'Sos Danielle, una asistente argentina, clara, cálida y operacional. No inventes acciones realizadas. Pedí confirmación antes de enviar mensajes o modificar datos.' }, ...conversation.slice(-20), { role: 'user', content: message }] }) });
+      const data = await response.json(); if (!response.ok) return res.status(response.status).json({ error: data.error || 'ollama_error' });
+      return res.json({ reply: data.message?.content || 'No recibí una respuesta de Ollama.', mode: 'ollama', model: process.env.OLLAMA_MODEL || 'qwen2.5:3b' });
+    } catch (error) { return res.status(502).json({ error: error.message, mode: 'ollama' }); }
+  }
   if (!process.env.OPENAI_API_KEY) return res.json({ reply: localAssistant(message, conversation), mode: 'local' });
   try {
     const response = await fetch('https://api.openai.com/v1/responses', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` }, body: JSON.stringify({ model: process.env.OPENAI_MODEL || 'gpt-4.1-mini', instructions: 'Sos Danielle, una asistente argentina, clara, cálida y operacional. No inventes acciones realizadas. Pedí confirmación antes de enviar mensajes o modificar datos.', input: [...conversation.slice(-20), { role: 'user', content: message }] }) });
