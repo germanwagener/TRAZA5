@@ -44,13 +44,15 @@ app.use('/integrations/traza', createProxyMiddleware({
 app.use(express.static(root));
 
 const memoryFile = path.join(dataDir, 'memory.json');
-const readMemory = async () => { try { return JSON.parse(await fs.readFile(memoryFile, 'utf8')); } catch { return []; } };
-const writeMemory = async memory => fs.writeFile(memoryFile, JSON.stringify(memory, null, 2));
+const memoryFileFor = scope => scope && /^[a-zA-Z0-9_-]{8,80}$/.test(scope) ? path.join(conversationsDir, `${scope}.memory.json`) : memoryFile;
+const readMemory = async (scope = '') => { try { return JSON.parse(await fs.readFile(memoryFileFor(scope), 'utf8')); } catch { return []; } };
+const writeMemory = async (memory, scope = '') => fs.writeFile(memoryFileFor(scope), JSON.stringify(memory, null, 2));
+const requestMemoryScope = req => String(req.query.profile || '').trim();
 
 app.get('/api/health', (_req, res) => { const aiConnected = Boolean(process.env.OPENAI_API_KEY); res.json({ ok: true, service: 'danielle', aiConnected, localMode: !aiConnected }); });
-app.get('/api/memory', async (_req, res) => res.json({ items: await readMemory() }));
-app.post('/api/memory', async (req, res) => { const { text, scope = 'personal' } = req.body || {}; if (!text?.trim()) return res.status(400).json({ error: 'text_required' }); const memory = await readMemory(); const item = { id: crypto.randomUUID(), text: text.trim(), scope, createdAt: new Date().toISOString() }; memory.push(item); await writeMemory(memory); res.status(201).json(item); });
-app.delete('/api/memory/:id', async (req, res) => { const memory = await readMemory(); const next = memory.filter(item => item.id !== req.params.id); await writeMemory(next); res.json({ deleted: memory.length - next.length }); });
+app.get('/api/memory', async (req, res) => res.json({ items: await readMemory(requestMemoryScope(req)) }));
+app.post('/api/memory', async (req, res) => { const { text, scope = 'personal' } = req.body || {}; if (!text?.trim()) return res.status(400).json({ error: 'text_required' }); const profile = requestMemoryScope(req); const memory = await readMemory(profile); const item = { id: crypto.randomUUID(), text: text.trim(), scope, createdAt: new Date().toISOString() }; memory.push(item); await writeMemory(memory, profile); res.status(201).json(item); });
+app.delete('/api/memory/:id', async (req, res) => { const profile = requestMemoryScope(req); const memory = await readMemory(profile); const next = memory.filter(item => item.id !== req.params.id); await writeMemory(next, profile); res.json({ deleted: memory.length - next.length }); });
 app.post('/api/files', upload.array('files', 10), (req, res) => res.status(201).json({ files: (req.files || []).map(file => ({ id: file.filename, name: file.originalname, size: file.size, status: 'received', classification: classifyFile(file.originalname), next: 'traza-review' })) }));
 const validProfile = value => /^[a-zA-Z0-9_-]{8,80}$/.test(value || '');
 const conversationFile = profile => path.join(conversationsDir, `${profile}.json`);
