@@ -54,3 +54,16 @@ respond=async function(text){
   return danielleRespondWithFastGreeting(text);
 };
 
+const danielleRespondWithSearch=respond;
+respond=async function(text){
+  const value=text.trim();
+  const searchMatch=value.match(/\b(busca|buscá|buscar|buscame|buscame|búsqueda|busqueda|investiga|investigar)\b/i);
+  if(searchMatch){
+    const query=value.slice(searchMatch.index+searchMatch[0].length).replace(/^(sobre|de|acerca de|en internet)\s+/i,'').trim();
+    runSearch(query);
+    say(query?`Buscando “${query}” en internet.`:'Decime qué querés buscar en internet.');
+    return;
+  }
+  return danielleRespondWithSearch(text);
+};
+
