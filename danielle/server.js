@@ -127,7 +127,7 @@ app.get('/api/search', async (req, res) => {
     res.json({ query, results, source: 'Bing' });
   } catch { res.status(502).json({ error: 'search_unavailable', query, results: [] }); }
 });
-app.get('/api/workspace/status', (_req, res) => res.json({ services: { danielle: true, traza: true, whatsapp: false, chatgpt: false }, note: 'Traza está conectada mediante el puente interno. WhatsApp y ChatGPT requieren el inicio de sesión del usuario.' }));
+app.get('/api/workspace/status', (_req, res) => res.json({ services: { danielle: { available: true, mode: 'local' }, traza: { available: true, embedded: true }, whatsapp: { available: true, embedded: false, loginRequired: true }, chatgpt: { available: true, embedded: false, loginRequired: true }, mail: { available: true, embedded: false, loginRequired: true }, drive: { available: true, embedded: false, loginRequired: true } }, note: 'Traza funciona mediante el puente interno. WhatsApp, ChatGPT, Mail y Drive abren sus ventanas oficiales y requieren el inicio de sesión del usuario.' }));
 app.post('/api/chat', async (req, res) => {
   const { message, conversation = [] } = req.body || {};
   if (!message?.trim()) return res.status(400).json({ error: 'message_required' });
