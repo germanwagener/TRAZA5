@@ -62,6 +62,27 @@ app.put('/api/sync/:profile', async (req, res) => {
   await fs.writeFile(conversationFile(req.params.profile), JSON.stringify(messages));
   res.json({ ok: true, count: messages.length });
 });
+const decodeHtml = value => value.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+const resolveBingUrl = raw => { try { const url = new URL(decodeHtml(raw), 'https://www.bing.com'); const encoded = url.searchParams.get('u'); if (encoded?.startsWith('a1')) return Buffer.from(encoded.slice(2), 'base64').toString('utf8'); return url.href; } catch { return ''; } };
+app.get('/api/search', async (req, res) => {
+  const query = String(req.query.q || '').trim().slice(0, 180);
+  if (!query) return res.json({ query: '', results: [] });
+  try {
+    const response = await fetch(`https://www.bing.com/search?q=${encodeURIComponent(query)}`, { headers: { 'User-Agent': 'Danielle/0.1 (free search)' } });
+    const html = await response.text();
+    const results = [];
+    const matcher = /<h2><a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a><\/h2>/gi;
+    let match;
+    while ((match = matcher.exec(html)) && results.length < 8) {
+      const url = resolveBingUrl(match[1]);
+      const title = decodeHtml(match[2]);
+      const tail = html.slice(match.index, html.indexOf('</li>', match.index) > -1 ? html.indexOf('</li>', match.index) : match.index + 5000);
+      const snippet = decodeHtml((tail.match(/<p[^>]*>([\s\S]*?)<\/p>/i) || [,''])[1]);
+      if (/^https?:\/\//i.test(url) && title) results.push({ title, url, snippet });
+    }
+    res.json({ query, results, source: 'Bing' });
+  } catch { res.status(502).json({ error: 'search_unavailable', query, results: [] }); }
+});
 app.get('/api/workspace/status', (_req, res) => res.json({ services: { danielle: true, traza: true, whatsapp: false, chatgpt: false }, note: 'Traza está conectada mediante el puente interno. WhatsApp y ChatGPT requieren el inicio de sesión del usuario.' }));
 app.post('/api/chat', async (req, res) => {
   const { message, conversation = [] } = req.body || {};
