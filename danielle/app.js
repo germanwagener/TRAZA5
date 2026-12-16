@@ -43,3 +43,14 @@ if(recognition){
   micButton.onclick=()=>voiceMode?stopVoice():startVoice();
 }
 
+// Los saludos básicos no dependen de la red: la interfaz responde aunque el
+// servidor esté despertando o el navegador tenga una conexión intermitente.
+const danielleRespondWithFastGreeting=respond;
+respond=async function(text){
+  if(/^(hola|buenas|buen d[ií]a|qu[eé] tal)\b/i.test(text.trim())){
+    say('Hola. Soy Danielle y estoy lista para ayudarte.');
+    return;
+  }
+  return danielleRespondWithFastGreeting(text);
+};
+
