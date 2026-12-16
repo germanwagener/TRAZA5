@@ -26,6 +26,7 @@ app.use('/integrations/traza', createProxyMiddleware({
   target: trazaOrigin,
   changeOrigin: true,
   secure: true,
+  followRedirects: true,
   ws: true,
   cookiePathRewrite: { '*': '/integrations/traza' },
   selfHandleResponse: true,
