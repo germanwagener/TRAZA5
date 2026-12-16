@@ -9,6 +9,10 @@ until ollama list >/dev/null 2>&1; do
   sleep 1
 done
 
+if ollama list | grep -q 'qwen2.5:1.5b'; then
+  ollama rm qwen2.5:1.5b || true
+fi
+
 if ! ollama list | grep -q 'qwen2.5:0.5b-instruct'; then
   ollama pull qwen2.5:0.5b-instruct
 fi
