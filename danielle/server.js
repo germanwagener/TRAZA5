@@ -37,5 +37,5 @@ app.post('/api/chat', async (req, res) => {
 
 app.use((_req, res) => res.sendFile(path.join(root, 'index.html')));
 const port = Number(process.env.PORT || 8787);
-app.listen(port, () => console.log(`Danielle running at http://localhost:${port}`));
+app.listen(port, '0.0.0.0', () => console.log(`Danielle running at http://0.0.0.0:${port}`));
 
