@@ -11,8 +11,10 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = path.resolve(process.env.DATA_DIR || './data');
 const uploadDir = path.join(dataDir, 'uploads');
 const conversationsDir = path.join(dataDir, 'conversations');
+const roomsDir = path.join(dataDir, 'rooms');
 await fs.mkdir(uploadDir, { recursive: true });
 await fs.mkdir(conversationsDir, { recursive: true });
+await fs.mkdir(roomsDir, { recursive: true });
 const app = express();
 const upload = multer({ dest: uploadDir, limits: { fileSize: 50 * 1024 * 1024 } });
 app.use(cors());
@@ -52,6 +54,26 @@ app.delete('/api/memory/:id', async (req, res) => { const memory = await readMem
 app.post('/api/files', upload.array('files', 10), (req, res) => res.status(201).json({ files: (req.files || []).map(file => ({ id: file.filename, name: file.originalname, size: file.size, status: 'received', classification: classifyFile(file.originalname), next: 'traza-review' })) }));
 const validProfile = value => /^[a-zA-Z0-9_-]{8,80}$/.test(value || '');
 const conversationFile = profile => path.join(conversationsDir, `${profile}.json`);
+const validRoom = value => /^[a-zA-Z0-9_-]{4,80}$/.test(value || '');
+const roomFile = room => path.join(roomsDir, `${room}.json`);
+const readRoom = async room => { try { const stored = JSON.parse(await fs.readFile(roomFile(room), 'utf8')); return Array.isArray(stored) ? stored : []; } catch { return []; } };
+app.get('/api/internal/rooms/:room/messages', async (req, res) => {
+  if (!validRoom(req.params.room)) return res.status(400).json({ error: 'invalid_room' });
+  const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500);
+  const messages = await readRoom(req.params.room);
+  res.json({ room: req.params.room, messages: messages.slice(-limit) });
+});
+app.post('/api/internal/rooms/:room/messages', async (req, res) => {
+  if (!validRoom(req.params.room)) return res.status(400).json({ error: 'invalid_room' });
+  const author = String(req.body?.author || '').trim().slice(0, 80);
+  const text = String(req.body?.text || '').trim().slice(0, 4000);
+  if (!author || !text) return res.status(400).json({ error: 'author_and_text_required' });
+  const messages = await readRoom(req.params.room);
+  const message = { id: crypto.randomUUID(), author, text, createdAt: new Date().toISOString() };
+  messages.push(message);
+  await fs.writeFile(roomFile(req.params.room), JSON.stringify(messages, null, 2));
+  res.status(201).json(message);
+});
 app.get('/api/sync/:profile', async (req, res) => {
   if (!validProfile(req.params.profile)) return res.status(400).json({ error: 'invalid_profile' });
   try {
@@ -61,7 +83,7 @@ app.get('/api/sync/:profile', async (req, res) => {
 });
 app.put('/api/sync/:profile', async (req, res) => {
   if (!validProfile(req.params.profile)) return res.status(400).json({ error: 'invalid_profile' });
-  const messages = Array.isArray(req.body?.messages) ? req.body.messages.filter(item => item && typeof item.text === 'string' && (item.who === 'user' || item.who === 'ai')).slice(-200) : [];
+  const messages = Array.isArray(req.body?.messages) ? req.body.messages.filter(item => item && typeof item.text === 'string' && (item.who === 'user' || item.who === 'ai')) : [];
   const memory = Array.isArray(req.body?.memory) ? req.body.memory.filter(item => item && typeof item.text === 'string') : [];
   await fs.writeFile(conversationFile(req.params.profile), JSON.stringify({ messages, memory }));
   res.json({ ok: true, count: messages.length, memoryCount: memory.length });
