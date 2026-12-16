@@ -10,7 +10,9 @@ import { fileURLToPath } from 'node:url';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = path.resolve(process.env.DATA_DIR || './data');
 const uploadDir = path.join(dataDir, 'uploads');
+const conversationsDir = path.join(dataDir, 'conversations');
 await fs.mkdir(uploadDir, { recursive: true });
+await fs.mkdir(conversationsDir, { recursive: true });
 const app = express();
 const upload = multer({ dest: uploadDir, limits: { fileSize: 50 * 1024 * 1024 } });
 app.use(cors());
@@ -48,7 +50,19 @@ app.get('/api/memory', async (_req, res) => res.json({ items: await readMemory()
 app.post('/api/memory', async (req, res) => { const { text, scope = 'personal' } = req.body || {}; if (!text?.trim()) return res.status(400).json({ error: 'text_required' }); const memory = await readMemory(); const item = { id: crypto.randomUUID(), text: text.trim(), scope, createdAt: new Date().toISOString() }; memory.push(item); await writeMemory(memory); res.status(201).json(item); });
 app.delete('/api/memory/:id', async (req, res) => { const memory = await readMemory(); const next = memory.filter(item => item.id !== req.params.id); await writeMemory(next); res.json({ deleted: memory.length - next.length }); });
 app.post('/api/files', upload.array('files', 10), (req, res) => res.status(201).json({ files: (req.files || []).map(file => ({ id: file.filename, name: file.originalname, size: file.size, status: 'received', classification: classifyFile(file.originalname), next: 'traza-review' })) }));
-app.get('/api/workspace/status', (_req, res) => res.json({ services: { danielle: true, traza: false, whatsapp: false, chatgpt: false }, note: 'Las conexiones externas requieren autorización del usuario.' }));
+const validProfile = value => /^[a-zA-Z0-9_-]{8,80}$/.test(value || '');
+const conversationFile = profile => path.join(conversationsDir, `${profile}.json`);
+app.get('/api/sync/:profile', async (req, res) => {
+  if (!validProfile(req.params.profile)) return res.status(400).json({ error: 'invalid_profile' });
+  try { return res.json({ messages: JSON.parse(await fs.readFile(conversationFile(req.params.profile), 'utf8')) }); } catch { return res.json({ messages: [] }); }
+});
+app.put('/api/sync/:profile', async (req, res) => {
+  if (!validProfile(req.params.profile)) return res.status(400).json({ error: 'invalid_profile' });
+  const messages = Array.isArray(req.body?.messages) ? req.body.messages.filter(item => item && typeof item.text === 'string' && (item.who === 'user' || item.who === 'ai')).slice(-200) : [];
+  await fs.writeFile(conversationFile(req.params.profile), JSON.stringify(messages));
+  res.json({ ok: true, count: messages.length });
+});
+app.get('/api/workspace/status', (_req, res) => res.json({ services: { danielle: true, traza: true, whatsapp: false, chatgpt: false }, note: 'Traza está conectada mediante el puente interno. WhatsApp y ChatGPT requieren el inicio de sesión del usuario.' }));
 app.post('/api/chat', async (req, res) => {
   const { message, conversation = [] } = req.body || {};
   if (!message?.trim()) return res.status(400).json({ error: 'message_required' });
