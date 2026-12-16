@@ -54,13 +54,17 @@ const validProfile = value => /^[a-zA-Z0-9_-]{8,80}$/.test(value || '');
 const conversationFile = profile => path.join(conversationsDir, `${profile}.json`);
 app.get('/api/sync/:profile', async (req, res) => {
   if (!validProfile(req.params.profile)) return res.status(400).json({ error: 'invalid_profile' });
-  try { return res.json({ messages: JSON.parse(await fs.readFile(conversationFile(req.params.profile), 'utf8')) }); } catch { return res.json({ messages: [] }); }
+  try {
+    const stored = JSON.parse(await fs.readFile(conversationFile(req.params.profile), 'utf8'));
+    return res.json(Array.isArray(stored) ? { messages: stored, memory: [] } : { messages: stored.messages || [], memory: stored.memory || [] });
+  } catch { return res.json({ messages: [], memory: [] }); }
 });
 app.put('/api/sync/:profile', async (req, res) => {
   if (!validProfile(req.params.profile)) return res.status(400).json({ error: 'invalid_profile' });
   const messages = Array.isArray(req.body?.messages) ? req.body.messages.filter(item => item && typeof item.text === 'string' && (item.who === 'user' || item.who === 'ai')).slice(-200) : [];
-  await fs.writeFile(conversationFile(req.params.profile), JSON.stringify(messages));
-  res.json({ ok: true, count: messages.length });
+  const memory = Array.isArray(req.body?.memory) ? req.body.memory.filter(item => item && typeof item.text === 'string').slice(-1000) : [];
+  await fs.writeFile(conversationFile(req.params.profile), JSON.stringify({ messages, memory }));
+  res.json({ ok: true, count: messages.length, memoryCount: memory.length });
 });
 const decodeHtml = value => value.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
 const resolveBingUrl = raw => { try { const url = new URL(decodeHtml(raw), 'https://www.bing.com'); const encoded = url.searchParams.get('u'); if (encoded?.startsWith('a1')) return Buffer.from(encoded.slice(2), 'base64').toString('utf8'); return url.href; } catch { return ''; } };
