@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
+import { createProxyMiddleware, responseInterceptor } from 'http-proxy-middleware';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +15,25 @@ const app = express();
 const upload = multer({ dest: uploadDir, limits: { fileSize: 50 * 1024 * 1024 } });
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
+
+const trazaOrigin = process.env.TRAZA_URL || 'https://traza5-database.up.railway.app';
+const rewriteTrazaHtml = html => html
+  .replace(/(href|src|action)="\/(?!\/)/g, '$1="/integrations/traza/')
+  .replace(/(href|src|action)=\'(\/)(?!\/)/g, '$1=\'/integrations/traza/')
+  .replace(/url\(\s*\/(?!\/)/g, 'url(/integrations/traza/')
+  .replace(/(["'`])\/api\//g, '$1/integrations/traza/api/');
+app.use('/integrations/traza', createProxyMiddleware({
+  target: trazaOrigin,
+  changeOrigin: true,
+  secure: true,
+  ws: true,
+  cookiePathRewrite: { '*': '/integrations/traza' },
+  selfHandleResponse: true,
+  on: { proxyRes: responseInterceptor(async (buffer, proxyRes) => {
+    const type = String(proxyRes.headers['content-type'] || '');
+    return type.includes('text/html') ? rewriteTrazaHtml(buffer.toString('utf8')) : buffer;
+  }) }
+}));
 app.use(express.static(root));
 
 const memoryFile = path.join(dataDir, 'memory.json');
