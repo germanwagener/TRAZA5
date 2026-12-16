@@ -6,6 +6,7 @@ import { createProxyMiddleware, responseInterceptor } from 'http-proxy-middlewar
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import xlsx from 'xlsx';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = path.resolve(process.env.DATA_DIR || './data');
@@ -53,7 +54,22 @@ app.get('/api/health', (_req, res) => { const aiConnected = Boolean(process.env.
 app.get('/api/memory', async (req, res) => res.json({ items: await readMemory(requestMemoryScope(req)) }));
 app.post('/api/memory', async (req, res) => { const { text, scope = 'personal' } = req.body || {}; if (!text?.trim()) return res.status(400).json({ error: 'text_required' }); const profile = requestMemoryScope(req); const memory = await readMemory(profile); const item = { id: crypto.randomUUID(), text: text.trim(), scope, createdAt: new Date().toISOString() }; memory.push(item); await writeMemory(memory, profile); res.status(201).json(item); });
 app.delete('/api/memory/:id', async (req, res) => { const profile = requestMemoryScope(req); const memory = await readMemory(profile); const next = memory.filter(item => item.id !== req.params.id); await writeMemory(next, profile); res.json({ deleted: memory.length - next.length }); });
-app.post('/api/files', upload.array('files', 10), (req, res) => res.status(201).json({ files: (req.files || []).map(file => ({ id: file.filename, name: file.originalname, size: file.size, status: 'received', classification: classifyFile(file.originalname), next: 'traza-review' })) }));
+const spreadsheetPreview = file => {
+  const extension = path.extname(file.originalname).toLowerCase();
+  if (!['.xlsx', '.xls'].includes(extension)) return null;
+  try {
+    const workbook = xlsx.readFile(file.path, { cellDates: true });
+    const sheetName = workbook.SheetNames[0];
+    const rows = xlsx.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: '', raw: false });
+    const headers = (rows[0] || []).slice(0, 12).map(String);
+    const sample = rows.slice(1, 6).map(row => row.slice(0, 12).map(String));
+    return { sheet: sheetName, headers, sample, rowCount: Math.max(rows.length - 1, 0), columnCount: headers.length };
+  } catch { return { error: 'No se pudo leer la hoja de cálculo.' }; }
+};
+app.post('/api/files', upload.array('files', 10), async (req, res) => {
+  const files = await Promise.all((req.files || []).map(async file => ({ id: file.filename, name: file.originalname, size: file.size, status: 'received', classification: classifyFile(file.originalname), next: 'traza-review', preview: spreadsheetPreview(file) })));
+  res.status(201).json({ files });
+});
 const validProfile = value => /^[a-zA-Z0-9_-]{8,80}$/.test(value || '');
 const conversationFile = profile => path.join(conversationsDir, `${profile}.json`);
 const validRoom = value => /^[a-zA-Z0-9_-]{4,80}$/.test(value || '');
