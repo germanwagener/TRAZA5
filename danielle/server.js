@@ -87,7 +87,7 @@ app.get('/api/workspace/status', (_req, res) => res.json({ services: { danielle:
 app.post('/api/chat', async (req, res) => {
   const { message, conversation = [] } = req.body || {};
   if (!message?.trim()) return res.status(400).json({ error: 'message_required' });
-  if (!process.env.OPENAI_API_KEY) return res.json({ reply: 'El motor de IA todavía no está conectado. La aplicación ya está preparada; falta configurar OPENAI_API_KEY en el servidor.', mode: 'setup_required' });
+  if (!process.env.OPENAI_API_KEY) return res.json({ reply: localAssistant(message, conversation), mode: 'local' });
   try {
     const response = await fetch('https://api.openai.com/v1/responses', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` }, body: JSON.stringify({ model: process.env.OPENAI_MODEL || 'gpt-4.1-mini', instructions: 'Sos Danielle, una asistente argentina, clara, cálida y operacional. No inventes acciones realizadas. Pedí confirmación antes de enviar mensajes o modificar datos.', input: [...conversation.slice(-20), { role: 'user', content: message }] }) });
     const data = await response.json(); if (!response.ok) return res.status(response.status).json({ error: data.error?.message || 'openai_error' });
@@ -100,4 +100,20 @@ const port = Number(process.env.PORT || 8787);
 app.listen(port, '0.0.0.0', () => console.log(`Danielle running at http://0.0.0.0:${port}`));
 
 function classifyFile(name) { const n = name.toLowerCase(); if (/venta|pedido|cliente|factura/.test(n)) return 'ventas'; if (/produ|fabric|elabora|cocina/.test(n)) return 'produccion'; if (/stock|invent|insumo/.test(n)) return 'stock'; return 'revisar'; }
+function localAssistant(message, conversation = []) {
+  const text = String(message).trim().toLowerCase();
+  if (/^(hola|buenas|buen día|buen dia|qué tal|que tal)/.test(text)) return 'Hola. Soy Danielle y estoy lista para ayudarte con búsquedas, archivos, Traza, cartelería y tus carpetas de trabajo.';
+  if (/ayuda|qué podés hacer|que podes hacer|qué puedes hacer/.test(text)) return 'Puedo buscar en internet, abrir Juni, Mail, Drive y WhatsApp, recibir archivos, clasificarlos para Traza, preparar cartelería y guardar recuerdos. Decime la acción directamente.';
+  if (/hora/.test(text)) return `Ahora son las ${new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit' }).format(new Date())}.`;
+  if (/fecha|qué día|que dia/.test(text)) return `Hoy es ${new Intl.DateTimeFormat('es-AR', { dateStyle: 'full' }).format(new Date())}.`;
+  const operation = text.match(/(-?\d+(?:[.,]\d+)?)\s*([+\-*\/])\s*(-?\d+(?:[.,]\d+)?)/);
+  if (operation) {
+    const left = Number(operation[1].replace(',', '.')), right = Number(operation[3].replace(',', '.'));
+    const result = operation[2] === '+' ? left + right : operation[2] === '-' ? left - right : operation[2] === '*' ? left * right : right === 0 ? null : left / right;
+    if (result === null) return 'No se puede dividir por cero.';
+    return `El resultado es ${new Intl.NumberFormat('es-AR', { maximumFractionDigits: 4 }).format(result)}.`;
+  }
+  if (/resum|resumen/.test(text) && conversation.length) return `Tengo ${conversation.length} mensajes recientes en este hilo. Puedo continuar desde acá; para un resumen más detallado conectá un motor generativo cuando quieras.`;
+  return 'Estoy funcionando en modo gratuito local. Puedo ejecutar acciones concretas y guardar memoria; para respuestas generativas abiertas necesitaría conectar un motor de IA externo.';
+}
 
