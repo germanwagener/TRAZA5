@@ -1,4 +1,9 @@
 // Reconstruct provenance from recorded production inputs, never from today's recipe.
+function hasRecordedDate(value){
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+ const d=new Date(value);
+ return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value;
+}
 export function traceDetails(s,lotId){
  const lots=new Map(s.lots.map(l=>[l.id,l])),items=new Map(s.items.map(i=>[i.id,i]));
  if(!lots.has(lotId))throw Error('Registro no encontrado.');
@@ -11,7 +16,13 @@ export function traceDetails(s,lotId){
   if(path.includes(id)){warn('cycle',id,'Hay una referencia circular entre lotes. Revisá los registros de elaboración.');return}
   if(up.has(id))return;up.add(id);
   const node=describe(id);if(node.missing){warn('missing_lot',id,'Falta el registro del lote '+id+'.');return}
-  if(node.source==='opening'||lots.get(id).incomplete)warn('opening',id,'El lote '+node.code+' proviene de un saldo inicial; su historial anterior no está registrado.');
+  // An opening balance with a recorded receipt date is a valid starting point.
+  // Keep its origin visible; only flag a missing date, not the opening balance itself.
+  if(node.source==='opening'){
+   if(!hasRecordedDate(node.date))warn('opening_missing_date',id,'Falta la fecha de ingreso del saldo inicial del lote '+node.code+'.');
+  }else if(lots.get(id).incomplete){
+   warn('opening',id,'El lote '+node.code+' tiene el historial anterior incompleto.');
+  }
   if(node.source==='unknown')warn('missing_origin',id,'No hay ingreso ni elaboración de origen para '+node.name+' · '+node.code+'.');
   const records=productions.get(id)||[];
   if(records.length>1)warn('duplicate_production',id,'Más de una elaboración apunta al lote '+node.code+'. Se muestran todos los consumos y debe revisarse esa asociación.');
