@@ -102,6 +102,9 @@ try{
   console.log('VENTO_FIT_GNOCCHI_STATUS '+JSON.stringify({updated:result.changed,outcomes:result.outcomes,stockUnchanged:true,previousRecipesRetained:true}));
   }else console.log('VENTO_FIT_GNOCCHI_STATUS '+JSON.stringify({updated:false,reason:'Se requiere una única empresa Vento Fit',count:companies.length}));
 }catch(e){console.error('VENTO_FIT_GNOCCHI_STATUS '+JSON.stringify({updated:false,error:e.message}))}
+// Treat the legacy catalog updates as one unit: an incompatible existing
+// presentation must not prevent serving the app or leave partial updates.
+try{tx(()=>{
 const ventofitPouchMigration=migrateVentofitPouchRecipes(db);
 console.log('Barritas individuales Ventofit:',migrateVentofitBars(db));
 console.log('Bizcochitos por 150 g Ventofit:',migrateVentofitBizcochitos(db));
@@ -147,6 +150,10 @@ for(const c of db.prepare("SELECT id,state FROM companies WHERE lower(replace(tr
  if(bathsChanged)db.prepare('UPDATE companies SET state=?,version=version+1 WHERE id=?').run(JSON.stringify(s),c.id);
 }
 if(ventofitPouchMigration.updated.length)console.log('Recetas pouch de Ventofit actualizadas: '+ventofitPouchMigration.updated.length+'.');
+});}catch(e){
+ if(e.message!=='Porción incompatible: PREPIZZA DE ALMENDRAS')throw e;
+ console.warn('VENTOFIT_LEGACY_CATALOG_SKIPPED: se conservó el catálogo actual; revisar la unidad de prepizza antes de ejecutar la migración.');
+}
 const PORT=Number(process.env.PORT||3000),HOST=process.env.HOST||'127.0.0.1';let PUBLIC=process.env.PUBLIC_ORIGIN||`http://localhost:${PORT}`;
 if(!PUBLIC.startsWith('https://')&&!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(PUBLIC)){throw Error('PUBLIC_ORIGIN debe usar HTTPS fuera de la computadora local.')}
 const secure=PUBLIC.startsWith('https://');const cookie=(t,age)=>`gestion_session=${t}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${secure?'; Secure':''}`;
