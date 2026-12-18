@@ -1,6 +1,5 @@
 import 'dotenv/config';
 import express from 'express';
-import cors from 'cors';
 import multer from 'multer';
 import { createProxyMiddleware, responseInterceptor } from 'http-proxy-middleware';
 import fs from 'node:fs/promises';
@@ -13,12 +12,13 @@ const dataDir = path.resolve(process.env.DATA_DIR || './data');
 const uploadDir = path.join(dataDir, 'uploads');
 const conversationsDir = path.join(dataDir, 'conversations');
 const roomsDir = path.join(dataDir, 'rooms');
+const remindersDir = path.join(dataDir, 'reminders');
 await fs.mkdir(uploadDir, { recursive: true });
 await fs.mkdir(conversationsDir, { recursive: true });
 await fs.mkdir(roomsDir, { recursive: true });
+await fs.mkdir(remindersDir, { recursive: true });
 const app = express();
 const upload = multer({ dest: uploadDir, limits: { fileSize: 50 * 1024 * 1024 } });
-app.use(cors());
 app.use(express.json({ limit: '2mb' }));
 
 const trazaOrigin = process.env.TRAZA_URL || 'https://traza5-database.up.railway.app';
@@ -54,6 +54,38 @@ app.get('/api/health', (_req, res) => { const aiMode = process.env.OLLAMA_BASE_U
 app.get('/api/memory', async (req, res) => res.json({ items: await readMemory(requestMemoryScope(req)) }));
 app.post('/api/memory', async (req, res) => { const { text, scope = 'personal' } = req.body || {}; if (!text?.trim()) return res.status(400).json({ error: 'text_required' }); const profile = requestMemoryScope(req); const memory = await readMemory(profile); const item = { id: crypto.randomUUID(), text: text.trim(), scope, createdAt: new Date().toISOString() }; memory.push(item); await writeMemory(memory, profile); res.status(201).json(item); });
 app.delete('/api/memory/:id', async (req, res) => { const profile = requestMemoryScope(req); const memory = await readMemory(profile); const next = memory.filter(item => item.id !== req.params.id); await writeMemory(next, profile); res.json({ deleted: memory.length - next.length }); });
+const reminderFile = profile => path.join(remindersDir, `${profile}.json`);
+const readReminders = async profile => { try { const value = JSON.parse(await fs.readFile(reminderFile(profile), 'utf8')); return Array.isArray(value) ? value : []; } catch { return []; } };
+const writeReminders = async (profile, reminders) => fs.writeFile(reminderFile(profile), JSON.stringify(reminders, null, 2));
+app.get('/api/reminders/:profile', async (req, res) => { if (!validProfile(req.params.profile)) return res.status(400).json({ error: 'invalid_profile' }); res.json({ reminders: await readReminders(req.params.profile) }); });
+app.post('/api/reminders/:profile', async (req, res) => {
+  if (!validProfile(req.params.profile)) return res.status(400).json({ error: 'invalid_profile' });
+  const text = String(req.body?.text || '').trim().slice(0, 240);
+  const dueDate = new Date(req.body?.dueAt || '');
+  if (!text || !req.body?.dueAt || Number.isNaN(dueDate.getTime())) return res.status(400).json({ error: 'text_and_valid_due_date_required' });
+  const dueAt = dueDate.toISOString();
+  const reminders = await readReminders(req.params.profile);
+  const reminder = { id: crypto.randomUUID(), text, dueAt, notified: false, createdAt: new Date().toISOString() };
+  reminders.push(reminder);
+  await writeReminders(req.params.profile, reminders);
+  res.status(201).json(reminder);
+});
+app.post('/api/reminders/:profile/:id/notified', async (req, res) => {
+  if (!validProfile(req.params.profile)) return res.status(400).json({ error: 'invalid_profile' });
+  const reminders = await readReminders(req.params.profile);
+  const reminder = reminders.find(item => item.id === req.params.id);
+  if (!reminder) return res.status(404).json({ error: 'reminder_not_found' });
+  reminder.notified = true; reminder.notifiedAt = new Date().toISOString();
+  await writeReminders(req.params.profile, reminders);
+  res.json({ ok: true });
+});
+app.delete('/api/reminders/:profile/:id', async (req, res) => {
+  if (!validProfile(req.params.profile)) return res.status(400).json({ error: 'invalid_profile' });
+  const reminders = await readReminders(req.params.profile);
+  const next = reminders.filter(item => item.id !== req.params.id);
+  await writeReminders(req.params.profile, next);
+  res.json({ deleted: reminders.length - next.length });
+});
 const spreadsheetPreview = file => {
   const extension = path.extname(file.originalname).toLowerCase();
   if (!['.xlsx', '.xls'].includes(extension)) return null;
@@ -108,6 +140,18 @@ app.put('/api/sync/:profile', async (req, res) => {
 });
 const decodeHtml = value => value.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
 const resolveBingUrl = raw => { try { const url = new URL(decodeHtml(raw), 'https://www.bing.com'); const encoded = url.searchParams.get('u'); if (encoded?.startsWith('a1')) return Buffer.from(encoded.slice(2), 'base64').toString('utf8'); return url.href; } catch { return ''; } };
+async function summarizeSearch(query, results = []) {
+  if (!process.env.OLLAMA_BASE_URL || !results.length) return '';
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (process.env.OLLAMA_API_KEY) headers.Authorization = `Bearer ${process.env.OLLAMA_API_KEY}`;
+    const sources = results.map((item, i) => `[${i + 1}] ${item.title}\n${item.snippet || ''}\n${item.url}`).join('\n\n');
+    const response = await fetch(`${process.env.OLLAMA_BASE_URL.replace(/\/$/, '')}/api/chat`, { method: 'POST', headers, signal: AbortSignal.timeout(Number(process.env.OLLAMA_TIMEOUT_MS || 60000)), body: JSON.stringify({ model: process.env.OLLAMA_MODEL || 'qwen2.5:3b', stream: false, keep_alive: '30m', options: { num_predict: 220, num_ctx: 2048, temperature: 0.2 }, messages: [{ role: 'system', content: 'Resumí resultados de búsqueda en español claro. Usá solo la información de los fragmentos incluidos. Citá cada afirmación con el número de fuente entre corchetes, por ejemplo [1]. Si los fragmentos no alcanzan, decilo. No afirmes que leíste páginas completas.' }, { role: 'user', content: `Consulta: ${query}\n\nResultados disponibles:\n${sources}` }] }) });
+    if (!response.ok) return '';
+    const data = await response.json();
+    return String(data.message?.content || '').trim();
+  } catch { return ''; }
+}
 app.get('/api/search', async (req, res) => {
   const query = String(req.query.q || '').trim().slice(0, 180);
   if (!query) return res.json({ query: '', results: [] });
@@ -124,10 +168,25 @@ app.get('/api/search', async (req, res) => {
       const snippet = decodeHtml((tail.match(/<p[^>]*>([\s\S]*?)<\/p>/i) || [,''])[1]);
       if (/^https?:\/\//i.test(url) && title) results.push({ title, url, snippet });
     }
-    res.json({ query, results, source: 'Bing' });
+    const summary = await summarizeSearch(query, results);
+    res.json({ query, results, summary, source: 'Bing' });
   } catch { res.status(502).json({ error: 'search_unavailable', query, results: [] }); }
 });
-app.get('/api/workspace/status', (_req, res) => res.json({ services: { danielle: { available: true, mode: 'local' }, traza: { available: true, embedded: true }, whatsapp: { available: true, embedded: false, loginRequired: true }, chatgpt: { available: true, embedded: false, loginRequired: true }, mail: { available: true, embedded: false, loginRequired: true }, drive: { available: true, embedded: false, loginRequired: true } }, note: 'Traza funciona mediante el puente interno. WhatsApp, ChatGPT, Mail y Drive abren sus ventanas oficiales y requieren el inicio de sesión del usuario.' }));
+app.get('/api/config', (_req, res) => res.json({ googleClientId: process.env.GOOGLE_CLIENT_ID || '', imageGenerationAvailable: Boolean(process.env.OPENAI_API_KEY), searchSummaryAvailable: Boolean(process.env.OLLAMA_BASE_URL) }));
+app.get('/api/workspace/status', (_req, res) => res.json({ services: { danielle: { available: true, mode: 'ollama' }, traza: { available: true, embedded: true }, whatsapp: { available: true, embedded: false, loginRequired: true }, chatgpt: { available: true, embedded: false, loginRequired: true }, mail: { available: true, embedded: false, loginRequired: true }, drive: { available: true, embedded: false, loginRequired: true }, googleApis: { available: Boolean(process.env.GOOGLE_CLIENT_ID), loginRequired: true }, imageGeneration: { available: Boolean(process.env.OPENAI_API_KEY), apiKeyRequired: true } }, note: 'Los sitios oficiales pueden bloquear la vista incrustada. Google APIs requieren consentimiento del usuario; las claves permanecen en el servidor.' }));
+app.post('/api/images/generate', async (req, res) => {
+  if (!process.env.OPENAI_API_KEY) return res.status(503).json({ error: 'image_generation_not_configured', message: 'Falta configurar OPENAI_API_KEY en Railway.' });
+  const prompt = String(req.body?.prompt || '').trim().slice(0, 4000);
+  if (!prompt) return res.status(400).json({ error: 'prompt_required' });
+  try {
+    const response = await fetch('https://api.openai.com/v1/images/generations', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` }, signal: AbortSignal.timeout(Number(process.env.IMAGE_TIMEOUT_MS || 180000)), body: JSON.stringify({ model: process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2.5-flare', prompt, size: '1024x1024', quality: 'medium', n: 1 }) });
+    const data = await response.json();
+    if (!response.ok) return res.status(response.status).json({ error: 'image_generation_failed', message: data.error?.message || 'No se pudo generar la imagen.' });
+    const image = data.data?.[0]?.b64_json;
+    if (!image) return res.status(502).json({ error: 'image_missing', message: 'El servicio no devolvió una imagen.' });
+    res.json({ image, mimeType: 'image/png', revisedPrompt: data.data?.[0]?.revised_prompt || '' });
+  } catch (error) { res.status(502).json({ error: 'image_service_unavailable', message: error.name === 'TimeoutError' ? 'La generación tardó demasiado. Probá con otra descripción.' : 'No pude conectar con el generador de imágenes.' }); }
+});
 app.post('/api/chat', async (req, res) => {
   const { message, conversation = [] } = req.body || {};
   if (!message?.trim()) return res.status(400).json({ error: 'message_required' });
@@ -139,9 +198,9 @@ app.post('/api/chat', async (req, res) => {
     try {
       const headers = { 'Content-Type': 'application/json' };
       if (process.env.OLLAMA_API_KEY) headers.Authorization = `Bearer ${process.env.OLLAMA_API_KEY}`;
-      const response = await fetch(`${process.env.OLLAMA_BASE_URL.replace(/\/$/, '')}/api/chat`, { method: 'POST', headers, signal: AbortSignal.timeout(Number(process.env.OLLAMA_TIMEOUT_MS || 120000)), body: JSON.stringify({ model: process.env.OLLAMA_MODEL || 'smollm2:135m-instruct-q3_K_S', stream: false, keep_alive: '30m', options: { num_predict: 32, num_ctx: 512, num_thread: 8, temperature: 0.4, stop: ['<|im_end|>'] }, messages: [{ role: 'system', content: 'Sos Danielle. Respondé breve en español. No inventes acciones.' }, ...conversation.slice(-4), { role: 'user', content: message }] }) });
+      const response = await fetch(`${process.env.OLLAMA_BASE_URL.replace(/\/$/, '')}/api/chat`, { method: 'POST', headers, signal: AbortSignal.timeout(Number(process.env.OLLAMA_TIMEOUT_MS || 120000)), body: JSON.stringify({ model: process.env.OLLAMA_MODEL || 'qwen2.5:3b', stream: false, keep_alive: '30m', options: { num_predict: 240, num_ctx: 2048, num_thread: 8, temperature: 0.4, stop: ['<|im_end|>'] }, messages: [{ role: 'system', content: 'Sos Danielle, una asistente argentina, clara y cálida. Respondé en español, con el detalle necesario. No inventes acciones ni afirmes que hiciste algo si no ocurrió.' }, ...conversation.slice(-8), { role: 'user', content: message }] }) });
       const data = await response.json(); if (!response.ok) return res.status(response.status).json({ error: data.error || 'ollama_error' });
-      return res.json({ reply: data.message?.content || 'No recibí una respuesta de Ollama.', mode: 'ollama', model: process.env.OLLAMA_MODEL || 'smollm2:135m-instruct-q3_K_S' });
+      return res.json({ reply: data.message?.content || 'No recibí una respuesta de Ollama.', mode: 'ollama', model: process.env.OLLAMA_MODEL || 'qwen2.5:3b' });
     } catch (error) { return res.json({ reply: localAssistant(message, conversation), mode: 'local-fallback', reason: error.name === 'TimeoutError' ? 'ollama_timeout' : 'ollama_unavailable' }); }
   }
   if (!process.env.OPENAI_API_KEY) return res.json({ reply: localAssistant(message, conversation), mode: 'local' });

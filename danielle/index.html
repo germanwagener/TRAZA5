@@ -1,8 +1,79 @@
-<!doctype html><html lang="es"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="theme-color" content="#080b16"/><link rel="manifest" href="/manifest.webmanifest"/><title>Danielle</title><link rel="stylesheet" href="styles.css?v=5"/></head>
-<body><main class="app-shell"><nav class="folder-tabs" id="folderTabs" aria-label="Carpetas de trabajo"><button class="folder-tab active" data-app="chat"><span>✦</span><label>Danielle</label></button><button class="folder-tab" data-app="whatsapp"><span>◍</span><label>WhatsApp</label></button><button class="folder-tab" data-app="chatgpt"><span>✧</span><label>Juni</label></button><button class="folder-tab" data-app="mail"><span>✉</span><label>Mail</label></button><button class="folder-tab" data-app="drive"><span>▤</span><label>Drive</label></button><button class="folder-tab" data-app="internal"><span>⌁</span><label>Interno</label></button><button class="folder-tab" data-app="search"><span>⌕</span><label>Buscar</label></button><button class="folder-tab" data-app="traza"><span>▣</span><label>Traza</label></button><button class="folder-tab" data-app="poster"><span>✺</span><label>Cartel</label></button></nav><section class="main-panel"><header class="topbar"><div><span class="eyebrow">DANIELLE · ASISTENTE OPERATIVA</span><h1 id="viewTitle">Conversación</h1></div><div class="connection"><span class="status-dot"></span><span id="statusText">lista para escucharte</span></div></header>
-    <div class="content"><section class="conversation" id="conversation" aria-live="polite"></section><section class="workspace" id="workspace" hidden><header class="workspace-head"><span id="workspaceIcon">◍</span><strong id="workspaceTitle">WhatsApp</strong><button id="workspaceClose" title="Volver a Danielle">×</button></header><div class="tab-content"><iframe id="workspaceFrame" title="Espacio de trabajo"></iframe><div class="blocked-tab" id="blockedTab" hidden><div><h3 id="blockedTitle">Este sitio no permite mostrarse dentro</h3><p>Podés abrirlo en la ventana oficial.</p><a class="open-external" id="externalLink" target="_blank" rel="noopener">Abrir ventana oficial</a></div></div><section class="poster-panel" id="posterPanel" hidden><div class="poster-preview" id="posterPreview"><span class="poster-kicker">DANIELLE STUDIO</span><h2 id="posterTitle">Tu cartel aparece acá</h2><p id="posterCopy">Decile a Danielle qué querés comunicar y lo preparo.</p><span class="poster-signature">Listo para compartir</span></div><button class="poster-download" id="posterDownload" type="button">Descargar SVG</button></section><section class="search-panel" id="searchPanel" hidden><div class="search-meta"><span class="poster-kicker">BÚSQUEDA WEB</span><strong id="searchQuery">Decime qué querés investigar</strong></div><div class="search-results" id="searchResults"></div></section><section class="internal-panel" id="internalPanel" hidden><div class="internal-meta"><span class="poster-kicker">CHAT INTERNO</span><strong>Sala equipo</strong><label>Tu nombre<input id="internalAuthor" autocomplete="name" maxlength="80" placeholder="Cómo te llamás"/></label></div><div class="internal-messages" id="internalMessages"></div></section></div></section></div>
-    <form class="composer" id="composer"><button class="mic-button" id="micButton" type="button" title="Iniciar conversación por voz"><span class="mic-icon">●</span><span class="mic-label">Hablar</span></button><input id="messageInput" autocomplete="off" placeholder="Decile algo a Danielle…"/><button class="send-button" type="submit">Enviar <span>↗</span></button></form><div class="voice-hint" id="voiceHint">La conversación por voz queda abierta hasta que la detengas.</div>
-  </section>
-  <input id="fileInput" type="file" multiple hidden accept=".csv,.xlsx,.xls,.pdf,.jpg,.jpeg,.png,.txt,.json"/>
-</main><div class="drop-overlay" id="dropOverlay" hidden><div><strong>Soltá el archivo acá</strong><span>Danielle lo clasifica y prepara la vista previa.</span></div></div><script src="app.js?v=23"></script><script src="internal.js?v=5"></script></body></html>
-
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f7f9fc" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <title>Danielle</title>
+  <link rel="stylesheet" href="styles.css?v=12" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <button class="menu-handle" id="menuHandle" type="button" aria-label="Abrir menú" aria-expanded="false"><span></span></button>
+  <div class="drawer-scrim" id="drawerScrim" hidden></div>
+  <main class="app-shell">
+    <nav class="folder-tabs" id="folderTabs" aria-label="Funciones">
+      <div class="drawer-brand"><span class="brand-mark">d</span><span>danielle</span></div>
+      <button class="folder-tab active" data-app="chat"><span>✦</span><label>Conversación</label></button>
+      <button class="folder-tab" data-app="google"><span>◉</span><label>Google</label></button>
+      <button class="folder-tab" data-app="whatsapp"><span>◍</span><label>WhatsApp</label></button>
+      <button class="folder-tab" data-app="chatgpt"><span>✧</span><label>ChatGPT</label></button>
+      <button class="folder-tab" data-app="mail"><span>✉</span><label>Gmail</label></button>
+      <button class="folder-tab" data-app="drive"><span>▤</span><label>Drive</label></button>
+      <button class="folder-tab" data-app="internal"><span>⌁</span><label>Chat interno</label></button>
+      <button class="folder-tab" data-app="search"><span>⌕</span><label>Buscar</label></button>
+      <button class="folder-tab" data-app="traza"><span>▣</span><label>Traza</label></button>
+      <button class="folder-tab" data-app="poster"><span>✺</span><label>Crear imagen</label></button>
+      <div class="drawer-foot">Tu espacio de trabajo</div>
+    </nav>
+    <section class="main-panel">
+      <header class="topbar">
+        <div class="topbar-title"><span class="eyebrow">DANIELLE · ASISTENTE PERSONAL</span><h1 id="viewTitle">Conversación</h1></div>
+        <div class="connection"><span class="mini-orb" aria-hidden="true"></span><span id="statusText">lista para escucharte</span></div>
+      </header>
+      <div class="content">
+        <section class="welcome-state" id="welcomeState" aria-label="Inicio de Danielle">
+          <div class="ai-orb" aria-hidden="true"><span class="orb-core"></span><span class="orb-ring ring-one"></span><span class="orb-ring ring-two"></span><span class="orb-halo"></span></div>
+          <div class="welcome-copy"><span class="eyebrow">DANIELLE ESTÁ ACÁ</span><h2>¿Qué necesitás resolver?</h2><p>Hablale o escribí. Ella abre el espacio que haga falta.</p></div>
+        </section>
+        <section class="conversation" id="conversation" aria-live="polite"></section>
+        <section class="workspace" id="workspace" hidden>
+          <header class="workspace-head">
+            <span class="workspace-symbol" id="workspaceIcon">◍</span>
+            <strong id="workspaceTitle">WhatsApp</strong>
+            <div class="browser-tools" id="browserTools" hidden><button id="browserBack" type="button" title="Volver">←</button><button id="browserReload" type="button" title="Recargar">↻</button><span id="browserAddress"></span></div>
+            <a class="open-official" id="browserOpen" target="_blank" rel="noopener noreferrer" hidden>Abrir oficial ↗</a>
+            <button id="workspaceClose" title="Volver a Danielle" aria-label="Volver a Danielle">×</button>
+          </header>
+          <div class="tab-content">
+            <iframe id="workspaceFrame" title="Espacio de trabajo" hidden></iframe>
+            <div class="blocked-tab" id="blockedTab" hidden><div class="blocked-mark">↗</div><h3 id="blockedTitle">Abrir sitio oficial</h3><p>El sitio protege su inicio de sesión y no permite mostrarse dentro de otra página.</p><a class="open-external" id="externalLink" target="_blank" rel="noopener noreferrer">Continuar en el sitio oficial</a></div>
+            <section class="poster-panel" id="posterPanel" hidden>
+              <div class="poster-controls"><span class="eyebrow">CREACIÓN VISUAL</span><label for="imagePrompt">Describí la imagen que querés</label><textarea id="imagePrompt" rows="3" placeholder="Una imagen limpia y luminosa para…"></textarea><div class="poster-actions"><button class="poster-download" id="generateImage" type="button">Generar imagen con IA</button><button class="poster-secondary" id="posterDownload" type="button">Descargar cartel vectorial</button></div><p class="feature-note" id="imageStatus">La generación con IA requiere configurar una clave de API. El cartel vectorial funciona sin esa conexión.</p></div>
+              <div class="poster-preview" id="posterPreview"><span class="poster-kicker">DANIELLE STUDIO</span><h2 id="posterTitle">Tu cartel aparece acá</h2><p id="posterCopy">Decile a Danielle qué querés comunicar y lo preparo.</p><span class="poster-signature">Listo para compartir</span></div>
+              <img class="generated-image" id="generatedImage" alt="Imagen generada por IA" hidden />
+            </section>
+            <section class="search-panel" id="searchPanel" hidden><div class="search-meta"><span class="eyebrow">BÚSQUEDA WEB</span><strong id="searchQuery">Decime qué querés investigar</strong></div><article class="search-summary" id="searchSummary" hidden></article><div class="search-results" id="searchResults"></div></section>
+            <section class="google-panel" id="googlePanel" hidden>
+              <div class="google-intro"><span class="eyebrow">GOOGLE · CONEXIÓN PERSONAL</span><h2>Tu agenda, correo y archivos</h2><p>Danielle pide acceso solo cuando vos conectás tu cuenta. El permiso se puede revocar desde Google.</p><div class="google-connect-row"><span class="google-status" id="googleStatus">No conectado</span><button class="primary-action" id="googleConnect" type="button">Conectar Google</button></div><p class="feature-note" id="googleNote"></p></div>
+              <div class="google-actions"><button data-google-action="calendar" type="button">Próximos eventos</button><button data-google-action="drive" type="button">Drive · Docs · Sheets</button><button data-google-action="gmail" type="button">Gmail</button></div>
+              <div class="google-results" id="googleResults"><p class="search-empty">Conectá tu cuenta para ver tus datos de Google.</p></div>
+              <form class="event-form" id="eventForm"><span class="eyebrow">NUEVO EVENTO</span><input id="eventTitle" required maxlength="120" placeholder="Título del evento"/><div class="event-date-row"><input id="eventStart" type="datetime-local" required/><input id="eventEnd" type="datetime-local" required/></div><input id="eventDescription" maxlength="400" placeholder="Descripción (opcional)"/><button class="primary-action" type="submit">Agregar a Calendar</button></form>
+              <section class="reminder-box"><div><span class="eyebrow">RECORDATORIOS DANIELLE</span><h3>Mientras la app esté abierta</h3></div><form id="reminderForm"><input id="reminderText" maxlength="240" required placeholder="¿Qué querés recordar?"/><input id="reminderTime" type="datetime-local" required/><button class="primary-action" type="submit">Guardar</button></form><div id="reminderList" class="reminder-list"></div><p class="feature-note">Las alertas se muestran con Danielle abierta. Para avisos cuando esté cerrada hace falta configurar notificaciones del sistema.</p></section>
+            </section>
+            <section class="internal-panel" id="internalPanel" hidden><div class="internal-meta"><span class="eyebrow">CHAT INTERNO</span><strong>Sala equipo</strong><label>Tu nombre<input id="internalAuthor" autocomplete="name" maxlength="80" placeholder="Cómo te llamás"/></label></div><div class="internal-messages" id="internalMessages"></div></section>
+          </div>
+        </section>
+      </div>
+      <form class="composer" id="composer"><button class="mic-button" id="micButton" type="button" title="Iniciar conversación por voz"><span class="mic-icon">●</span><span class="mic-label">Hablar</span></button><input id="messageInput" autocomplete="off" placeholder="Decile algo a Danielle…"/><button class="send-button" type="submit" aria-label="Enviar">↗</button></form>
+      <div class="voice-hint" id="voiceHint">La conversación por voz queda abierta hasta que la detengas.</div>
+    </section>
+    <input id="fileInput" type="file" multiple hidden accept=".csv,.xlsx,.xls,.pdf,.jpg,.jpeg,.png,.txt,.json"/>
+  </main>
+  <div class="drop-overlay" id="dropOverlay" hidden><div><strong>Soltá el archivo acá</strong><span>Danielle lo clasifica y prepara la vista previa.</span></div></div>
+  <script src="app.js?v=24"></script>
+  <script src="internal.js?v=6"></script>
+  <script src="enhancements.js?v=1"></script>
+</body>
+</html>
