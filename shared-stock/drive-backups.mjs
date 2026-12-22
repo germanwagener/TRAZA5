@@ -1,5 +1,5 @@
 import {randomBytes,createHash} from 'node:crypto';
-import {readFileSync,writeFileSync,existsSync,renameSync} from 'node:fs';
+import {readFileSync,writeFileSync,existsSync,renameSync,unlinkSync} from 'node:fs';
 import {join} from 'node:path';
 import {seal,unseal,backupDay} from './backups.mjs';
 
@@ -63,10 +63,26 @@ export function driveBackups({directory,store,origin,env=process.env,fetcher=fet
  async function sync(){
   if(busy)return;busy=true;
   try{
-   const day=backupDay();let daily=store.list().find(b=>b.date===day&&b.name.includes('_diario-'));
-   if(!daily)daily=store.create('diario');
-   if(!connected())return;
-   const remote=await files();for(const b of store.list())if(!remote.some(f=>f.name===b.name&&f.md5Checksum===createHash('md5').update(store.bytes(b.name)).digest('hex')))await upload(b.name);
+   const day=backupDay();
+   if(!connected()){
+    if(!store.list().some(b=>b.date===day&&b.name.includes('_diario-')))store.create('diario');
+    return;
+   }
+   const remote=await files();
+   const todayRemote=remote.some(b=>b.name.startsWith('Traza_'+day+'_diario-'));
+   if(!todayRemote&&!store.list().some(b=>b.date===day&&b.name.includes('_diario-')))store.create('diario');
+   const local=store.list();
+   for(const b of local)if(!remote.some(f=>f.name===b.name&&f.md5Checksum===createHash('md5').update(store.bytes(b.name)).digest('hex')))await upload(b.name);
+   // Free only the verified encrypted copies, never the active DB, recovery key or OAuth configuration.
+   const confirmed=await files();
+   for(const b of local){
+    if(!/^Traza_\d{4}-\d{2}-\d{2}_[a-z0-9-]+\.respaldo\.enc$/.test(b.name))throw Error('Nombre de respaldo inválido; se conserva.');
+    const bytes=store.bytes(b.name);
+    const checksum=createHash('md5').update(bytes).digest('hex');
+    if(!confirmed.some(f=>f.name===b.name&&f.md5Checksum===checksum&&Number(f.size)===bytes.length))throw Error('Faltan copias verificadas en Drive; se conservan las copias locales.');
+    store.preview(b.name); // Authenticated AES-GCM integrity and expected backup structure.
+   }
+   for(const b of local)unlinkSync(join(directory,b.name));
    config.lastSuccess=new Date().toISOString();save();lastError=null;
   }catch(e){lastError=e.message}finally{busy=false}
  }
